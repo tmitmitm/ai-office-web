@@ -1,0 +1,5 @@
+# Local preview screenshots and check scripts (not part of the deployed site)
+preview/
+
+# OS / editor noise
+.DS_Store
