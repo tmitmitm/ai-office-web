@@ -6,40 +6,40 @@
 ```
 index.html   화면 구조
 styles.css   스타일 (390px 모바일 우선)
-app.js       로그인 게이트 · 폴링 · 말풍선 렌더링
-config.js    공개 설정 두 개 (비밀값 금지)
-preview/     390px 렌더 확인 스크린샷
+app.js       비밀번호 로그인 · 폴링 · 말풍선 렌더링
+config.js    공개 설정 1개 (비밀값 금지)
+preview/     390px 렌더 확인 스크린샷 (로컬 전용 · 깃 제외)
 ```
 
 ## 설정
 
-`config.js`의 두 값만 바꾸면 됩니다.
+`config.js`의 값 하나만 바꾸면 됩니다.
 
 ```js
 window.AI_OFFICE_CONFIG = {
-  GOOGLE_CLIENT_ID: "<OAuth 웹 클라이언트 ID>.apps.googleusercontent.com",
   RELAY_BASE_URL: "https://<Render 서비스>.onrender.com",
 };
 ```
 
-- 두 값이 placeholder(`YOUR_...`)면 화면에 "config.js를 바꿔 주세요" 안내가 뜨고 로그인은 잠깁니다.
+- 값이 placeholder(`YOUR-RELAY...`)면 화면에 "config.js를 바꿔 주세요" 안내가 뜨고 로그인이 잠깁니다.
 - **비밀값은 절대 넣지 마세요.** 이 파일은 공개 저장소에 그대로 올라갑니다.
-  `RELAY_SHARED_KEY`, `SESSION_SECRET`은 Render 환경변수에만 둡니다.
+  로그인 비밀번호(`ADMIN_PASSCODE`), `RELAY_SHARED_KEY`, `SESSION_SECRET`은 Render 환경변수에만 둡니다.
 
-## Google OAuth 준비
+## 로그인 (비밀번호)
 
-1. Google Cloud → 사용자 인증 정보 → OAuth 클라이언트 ID(웹 애플리케이션) 만들기.
-2. **승인된 JavaScript 원본**에 `https://<아이디>.github.io` 추가 (로컬 테스트는 `http://localhost:8766`).
-3. 같은 클라이언트 ID를 릴레이의 `GOOGLE_CLIENT_ID`에도 넣습니다.
-4. 릴레이의 `ALLOWED_EMAILS`에 로그인할 Google 계정을 적습니다.
-5. 릴레이의 `ALLOWED_ORIGINS`를 `https://<아이디>.github.io`로 좁힙니다.
+1. 릴레이(Render) 환경변수에 `ADMIN_PASSCODE`를 넣습니다. 16자 이상 무작위 문자열을 권장합니다.
+2. 대시보드에 그 비밀번호를 입력하면 `POST /api/auth/passcode`가 24시간 세션 토큰을 돌려줍니다.
+3. 토큰은 `sessionStorage`에만 저장합니다(localStorage 사용 안 함). 새로고침해도 탭이 살아 있으면
+   유지되고, 탭을 닫으면 사라집니다. 비밀번호는 화면 어디에도 저장하지 않습니다.
+4. 틀리면 로그인 화면에 "비밀번호가 맞지 않습니다"가 뜨고, 서버에 비밀번호가 없으면(503)
+   설정 안내가, 너무 여러 번 틀리면(429) 몇 초 뒤 다시 시도하라는 안내가 뜹니다.
+5. 어느 요청이든 401이면 토큰을 지우고 로그인 화면으로 돌아갑니다("세션이 만료됐어요").
+
+Google OAuth 로그인은 쓰지 않습니다. 서버의 `/api/auth/google`은 `GOOGLE_CLIENT_ID`를 넣었을 때만
+동작하는 선택 기능으로 남아 있습니다.
 
 ## 동작
 
-- **로그인 게이트**: Google Identity Services 버튼 → `POST /api/auth/google` → 세션 토큰을
-  `sessionStorage`에만 저장(localStorage 사용 안 함). 새로고침해도 탭이 살아 있으면 유지되고,
-  탭을 닫으면 사라집니다.
-- **401 자동 로그아웃**: 어느 요청이든 401이면 토큰을 지우고 로그인 화면으로 돌아갑니다.
 - **탭 1 · 비서실 지시**: 대상(메타 뮤즈 / 피클AI)을 골라 1회 질문. 25초마다 피드를 다시 읽고,
   화면에 나타난 항목은 즉시 `ack` 처리합니다.
 - **탭 2 · 에이전트 채팅방**: 28초마다 피드 동기화, 말풍선 대화.
@@ -61,7 +61,6 @@ git push -u origin main
 
 저장소 Settings → Pages → Source `Deploy from a branch` → `main` / `/ (root)` → 저장.
 잠시 뒤 `https://<아이디>.github.io/ai-office-web/`에서 열립니다.
-(주소가 `.../ai-office-web/`이면 OAuth 원본에도 그 경로까지 그대로 넣으세요.)
 
 ## 로컬에서 보기
 
@@ -71,14 +70,16 @@ python3 -m http.server 8766
 ```
 
 로그인 없이 화면만 확인하려면 `config.js`를 모의 값으로 두고 개발자도구에서
-`sessionStorage.setItem('ai_office_session', JSON.stringify({token:'x', email:'me@example.com', expiresAt: Date.now()/1000+3600}))`
+`sessionStorage.setItem('ai_office_session', JSON.stringify({token:'x', label:'비서실 관리자', expiresAt: Date.now()/1000+3600}))`
 후 새로고침하면 됩니다(피드는 401이라 비어 보입니다).
 
 ## 렌더 확인
 
-`preview/`에 390×844, 1280×900 스크린샷이 있습니다. 확인한 항목:
+`preview/`에 390×844 스크린샷이 있습니다(로컬 전용, 깃 제외). 확인한 항목:
 
-- 390px에서 가로 스크롤 없음
+- 390px에서 가로 스크롤 없음 (로그인 화면 · 두 탭 모두)
+- 비밀번호 로그인: 틀린 비밀번호 → 로그인 화면 유지 + 안내 문구, 맞는 비밀번호 → 앱 진입,
+  토큰은 `sessionStorage`에만 저장되고 localStorage는 비어 있음
 - 말풍선 3색 구분, 회의 중계 배지(2/4 · 3/4)
 - `자동 회의` 토글 → 턴 알약 표시, `8턴` 선택이 `sessionStorage`에 저장되고 새로고침 후 유지
 - `정리` → 말풍선 숨김, `되돌리기` → 복원

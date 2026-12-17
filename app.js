@@ -1,6 +1,7 @@
 /* ==========================================================================
    AI 비서실 — 피클 + 메타 뮤즈 (대시보드)
-   · 세션 토큰은 sessionStorage에만 보관합니다 (localStorage 사용 안 함)
+   · 비밀번호 로그인: POST /api/auth/passcode → 세션 토큰을 sessionStorage에만 보관
+     (localStorage 사용 안 함, 비밀번호는 화면·코드에 저장하지 않음)
    · 401 응답을 받으면 즉시 로그아웃 화면으로 돌아갑니다
    · '정리·되돌리기'는 화면에서만 동작하고 서버에는 아무것도 보내지 않습니다
    ========================================================================== */
@@ -31,7 +32,6 @@
     turns: 4,
     sending: false,
     timers: { command: null, chat: null },
-    googleReady: false,
   };
 
   // ------------------------------------------------------------------ //
@@ -51,10 +51,6 @@
     return patterns.some(function (pattern) {
       return pattern.test(text);
     });
-  }
-
-  function googleConfigured() {
-    return !isPlaceholder(CONFIG.GOOGLE_CLIENT_ID, [/^YOUR_/, /apps\.googleusercontent\.com$/]);
   }
 
   function relayConfigured() {
@@ -147,7 +143,7 @@
   function apiFetch(path, options) {
     options = options || {};
     var headers = Object.assign({ Accept: "application/json" }, options.headers || {});
-    if (state.session && state.session.token) {
+    if (options.auth !== false && state.session && state.session.token) {
       headers.Authorization = "Bearer " + state.session.token;
     }
     if (options.body) {
@@ -159,7 +155,7 @@
       body: options.body ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
     }).then(function (response) {
-      if (response.status === 401) {
+      if (response.status === 401 && !options.ignore401) {
         handleUnauthorized();
         throw new Error("세션이 만료됐어요.");
       }
@@ -207,99 +203,87 @@
     } else {
       errorBox.hidden = true;
     }
-    renderGoogleButton();
+    updateLoginAvailability();
   }
 
   function showApp() {
     $("login-screen").hidden = true;
     $("app-shell").hidden = false;
     $("login-error").hidden = true;
-    $("account-email").textContent = (state.session && state.session.email) || "";
+    $("account-label").textContent =
+      (state.session && (state.session.label || state.session.email)) || "비서실 관리자";
     applyTab(state.tab);
     applyMode();
     startTimers();
     syncFeed();
   }
 
-  function loginWithCredential(credential) {
+  function updateLoginAvailability() {
+    var notice = $("login-notice");
+    var ready = relayConfigured();
+    $("passcode-input").disabled = !ready;
+    $("login-button").disabled = !ready;
+    if (!ready) {
+      notice.textContent =
+        "config.js의 RELAY_BASE_URL을 Render 주소로 바꿔 주세요. 설정 전에는 로그인할 수 없어요.";
+      notice.hidden = false;
+    } else {
+      notice.hidden = true;
+    }
+  }
+
+  function loginWithPasscode(passcode) {
     var errorBox = $("login-error");
+    var input = $("passcode-input");
+    var button = $("login-button");
     errorBox.hidden = true;
-    apiFetch("/api/auth/google", {
+    button.disabled = true;
+    button.textContent = "확인 중…";
+
+    // 401 here means "wrong passcode", not an expired session, so it must not
+    // trigger the session-expiry path in apiFetch.
+    apiFetch("/api/auth/passcode", {
       method: "POST",
-      body: { credential: credential },
+      body: { passcode: passcode },
+      auth: false,
+      ignore401: true,
     })
       .then(function (payload) {
         saveSession({
           token: payload.token,
-          email: payload.email,
+          label: payload.label || "비서실 관리자",
           expiresAt: payload.expires_at,
         });
+        input.value = "";
         showApp();
-        showToast(payload.email + " 님, 어서 오세요");
+        showToast("어서 오세요");
       })
       .catch(function (error) {
         errorBox.textContent = error.message || "로그인하지 못했어요.";
         errorBox.hidden = false;
+        input.focus();
+        input.select();
+      })
+      .then(function () {
+        button.textContent = "들어가기";
+        button.disabled = false;
       });
+  }
+
+  function handleLoginSubmit(event) {
+    event.preventDefault();
+    var input = $("passcode-input");
+    var passcode = input.value.trim();
+    if (!passcode) {
+      input.focus();
+      return;
+    }
+    loginWithPasscode(passcode);
   }
 
   function logout(message) {
-    if (window.google && window.google.accounts && window.google.accounts.id) {
-      try {
-        window.google.accounts.id.disableAutoSelect();
-      } catch (error) {
-        /* noop */
-      }
-    }
     handleUnauthorized();
     if (message) showToast(message);
-  }
-
-  function renderGoogleButton() {
-    var button = $("google-button");
-    var notice = $("login-notice");
-    if (!relayConfigured()) {
-      button.innerHTML = "";
-      notice.textContent =
-        "config.js의 RELAY_BASE_URL을 Render 주소로 바꿔 주세요. 설정 전에는 로그인할 수 없어요.";
-      notice.hidden = false;
-      return;
-    }
-    if (!googleConfigured()) {
-      button.innerHTML = "";
-      notice.textContent =
-        "config.js의 GOOGLE_CLIENT_ID를 Google Cloud OAuth 클라이언트 ID로 바꿔 주세요.";
-      notice.hidden = false;
-      return;
-    }
-    notice.hidden = true;
-    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
-      window.setTimeout(renderGoogleButton, 400);
-      return;
-    }
-    if (!state.googleReady) {
-      window.google.accounts.id.initialize({
-        client_id: CONFIG.GOOGLE_CLIENT_ID,
-        callback: function (response) {
-          if (response && response.credential) {
-            loginWithCredential(response.credential);
-          }
-        },
-        auto_select: false,
-        cancel_on_tap_outside: true,
-      });
-      state.googleReady = true;
-    }
-    button.innerHTML = "";
-    window.google.accounts.id.renderButton(button, {
-      type: "standard",
-      theme: "filled_black",
-      size: "large",
-      shape: "pill",
-      text: "signin_with",
-      locale: "ko",
-      width: 300,
-    });
   }
 
   // ------------------------------------------------------------------ //
@@ -632,6 +616,8 @@
   // 이벤트 연결
   // ------------------------------------------------------------------ //
   function bindEvents() {
+    $("login-form").addEventListener("submit", handleLoginSubmit);
+
     $("logout-button").addEventListener("click", function () {
       logout("로그아웃했어요");
     });

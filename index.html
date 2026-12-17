@@ -24,14 +24,28 @@
           한 화면에서 둘에게 말을 겁니다.
         </p>
 
-        <div id="google-button" class="google-button" aria-label="Google 로그인"></div>
+        <form id="login-form" class="login-form" autocomplete="off" novalidate>
+          <label class="field-label login-label" for="passcode-input">비밀번호</label>
+          <input
+            id="passcode-input"
+            class="passcode-input"
+            type="password"
+            name="passcode"
+            inputmode="text"
+            autocomplete="current-password"
+            placeholder="비서실 비밀번호를 입력하세요"
+            maxlength="256"
+            required
+          />
+          <button id="login-button" class="primary-button login-submit" type="submit">들어가기</button>
+        </form>
         <p id="login-notice" class="login-notice" hidden></p>
         <p id="login-error" class="login-error" role="alert" hidden></p>
 
         <ul class="login-points">
-          <li>허용된 Google 계정만 들어올 수 있어요</li>
+          <li>비밀번호를 아는 사람만 들어올 수 있어요</li>
           <li>로그인 세션은 탭을 닫으면 사라져요</li>
-          <li>서버 키는 이 화면에 절대 담기지 않아요</li>
+          <li>비밀번호는 서버에만 있고 이 화면 파일에는 담기지 않아요</li>
         </ul>
       </div>
     </section>
@@ -44,7 +58,7 @@
           <span class="brand-text">AI 비서실</span>
         </div>
         <div class="account">
-          <span id="account-email" class="account-email"></span>
+          <span id="account-label" class="account-email"></span>
           <button id="logout-button" type="button" class="ghost-button">로그아웃</button>
         </div>
       </header>
@@ -173,7 +187,6 @@
     </div>
 
     <script src="config.js"></script>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>
