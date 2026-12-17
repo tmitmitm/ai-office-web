@@ -6,5 +6,5 @@
    ========================================================================== */
 window.AI_OFFICE_CONFIG = {
   // Render에 올린 릴레이 주소 (끝에 / 없이). 이 값 하나만 채우면 됩니다.
-  RELAY_BASE_URL: "https://YOUR-RELAY-SERVICE.onrender.com",
+  RELAY_BASE_URL: "https://ai-office-relay-bsuw.onrender.com",
 };
